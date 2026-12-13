@@ -4,6 +4,7 @@
 // ============================================================
 
 import type { MatchRecord } from '../types';
+import { sortMatchesChronological } from '../utils/matchStats';
 
 const W = 800;
 const H = 240;
@@ -26,9 +27,7 @@ export function WinHistoryChart({
   player1Name: string;
   player2Name: string;
 }) {
-  const chronological = [...matches].sort(
-    (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
-  );
+  const chronological = sortMatchesChronological(matches);
   if (chronological.length === 0) return null;
 
   const t0 = new Date(chronological[0].date).getTime();

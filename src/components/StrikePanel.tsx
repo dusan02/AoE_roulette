@@ -1,47 +1,15 @@
 // ============================================================
 // AoE IV Roulette – Win Streaks ("Strike") Panel
-// Displays all 3+ consecutive win streaks with winning civs
+// Displays active form + all 3+ consecutive win streaks
 // ============================================================
 
-import { useMemo } from 'react';
 import { useRouletteStore } from '../store/useRouletteStore';
-import CIVS from '../data/civilizations';
-
-const civById = (id: string) => CIVS.find((c) => c.id === id);
-
-interface WinStreak {
-  player: 'player1' | 'player2';
-  civIds: string[];
-}
+import { RecentFormBar } from './RecentFormBar';
+import { civById, computeWinStreaks, formatShortDate } from '../utils/matchStats';
 
 export function StrikePanel() {
   const { matchHistory, player1Name, player2Name } = useRouletteStore();
-
-  // Find win streaks of 3+ consecutive wins (chronological order)
-  const winStreaks = useMemo(() => {
-    const chronological = [...matchHistory].reverse();
-    const streaks: WinStreak[] = [];
-    let current: { player: 'player1' | 'player2' | null; civIds: string[] } = {
-      player: null,
-      civIds: [],
-    };
-
-    for (const m of chronological) {
-      const winCiv = m.winner === 'player1' ? m.player1CivId : m.player2CivId;
-      if (m.winner === current.player) {
-        current.civIds.push(winCiv);
-      } else {
-        if (current.player && current.civIds.length >= 3) {
-          streaks.push({ player: current.player, civIds: [...current.civIds] });
-        }
-        current = { player: m.winner, civIds: [winCiv] };
-      }
-    }
-    if (current.player && current.civIds.length >= 3) {
-      streaks.push({ player: current.player, civIds: [...current.civIds] });
-    }
-    return streaks;
-  }, [matchHistory]);
+  const winStreaks = computeWinStreaks(matchHistory, 3);
 
   const p1Best = winStreaks
     .filter((s) => s.player === 'player1')
@@ -58,9 +26,18 @@ export function StrikePanel() {
           🔥 Strike
         </h2>
         <p className="text-[10px] text-gold-500/60 tracking-widest uppercase mt-1">
-          Víťazné série (3+ výhry po sebe)
+          Aktuálna forma & víťazné série (3+ výhry po sebe)
         </p>
       </div>
+
+      {/* Live form & current streak */}
+      {matchHistory.length > 0 && (
+        <RecentFormBar
+          matches={matchHistory}
+          player1Name={player1Name}
+          player2Name={player2Name}
+        />
+      )}
 
       {/* Summary cards */}
       {winStreaks.length > 0 && (
@@ -107,17 +84,24 @@ export function StrikePanel() {
             const name = isP1 ? player1Name : player2Name;
             const colorClass = isP1 ? 'text-blue-300' : 'text-red-300';
             const borderClass = isP1 ? 'border-blue-500/30' : 'border-red-500/30';
+            const startLabel = formatShortDate(streak.startDate);
+            const endLabel = formatShortDate(streak.endDate);
+            const dateRange = startLabel === endLabel ? startLabel : `${startLabel} – ${endLabel}`;
+
             return (
               <div
                 key={idx}
                 className={`rounded-xl border ${borderClass} bg-casino-900/40 px-4 py-3`}
               >
-                <div className="flex items-center gap-2 mb-2">
-                  <span className="text-sm font-cinzel font-bold text-gold-300">🔥</span>
-                  <span className={`text-sm font-cinzel font-bold ${colorClass}`}>{name}</span>
-                  <span className="text-xs text-gold-500/60">
-                    {streak.civIds.length}W streak
-                  </span>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-cinzel font-bold text-gold-300">🔥</span>
+                    <span className={`text-sm font-cinzel font-bold ${colorClass}`}>{name}</span>
+                    <span className="text-xs text-gold-500/60">
+                      {streak.civIds.length}W streak
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-gold-500/50 tabular-nums">{dateRange}</span>
                 </div>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {streak.civIds.map((civId, i) => {

@@ -7,9 +7,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { MatchRecord, GameMap } from '../types';
-import MAPS from '../data/maps';
-
-const mapById = (id: string) => MAPS.find((m) => m.id === id);
+import { formatMatchCount, mapById } from '../utils/matchStats';
 
 const TYPE_STYLE: Record<GameMap['type'], { dot: string; label: string }> = {
   land: { dot: 'bg-emerald-400/70', label: 'land' },
@@ -41,8 +39,6 @@ interface HoverState {
   top: number;
   bottom: number;
 }
-
-const matchesLabel = (n: number) => (n === 1 ? 'zápas' : n >= 2 && n <= 4 ? 'zápasy' : 'zápasov');
 
 export function MapStatsChart({
   matches,
@@ -240,7 +236,7 @@ function MapPreview({
         </span>
       </div>
       <div className="mt-0.5 text-[11px] text-gold-500/70">
-        {total} {matchesLabel(total)}
+        {formatMatchCount(total)}
       </div>
       <div className="mt-1.5 flex h-2 rounded-full overflow-hidden">
         <div style={{ width: `${p1Pct}%`, background: P1_COLOR }} />

@@ -1,41 +1,22 @@
 // ============================================================
 // AoE IV Roulette – Civilization Stats Panel
-// Vertical column chart (wins up / losses down) + table
+// Per-player Weapons & Kryptonite + scope-switchable chart & table
 // ============================================================
 
+import { useState } from 'react';
 import { useRouletteStore } from '../store/useRouletteStore';
-import CIVS from '../data/civilizations';
-
-const civById = (id: string) => CIVS.find((c) => c.id === id);
+import { PlayerCivHighlights } from './PlayerCivHighlights';
+import { computeCombinedCivStats, computePlayerCivStats } from '../utils/matchStats';
 
 // Chart dimensions — fixed total height, bars share one scale so
 // equal win/loss counts render as equal heights
 const BAR_AREA_H = 110;
 
+type CivScope = 'all' | 'player1' | 'player2';
+
 export function CivStatsPanel() {
-  const { matchHistory } = useRouletteStore();
-
-  // Combined civilization stats: matches, wins, losses
-  const civStats: Record<string, { matches: number; wins: number; losses: number }> = {};
-  matchHistory.forEach((m) => {
-    const winningCiv = m.winner === 'player1' ? m.player1CivId : m.player2CivId;
-    const losingCiv = m.winner === 'player1' ? m.player2CivId : m.player1CivId;
-    [m.player1CivId, m.player2CivId].forEach((id) => {
-      civStats[id] = civStats[id] ?? { matches: 0, wins: 0, losses: 0 };
-      civStats[id].matches += 1;
-    });
-    civStats[winningCiv].wins += 1;
-    civStats[losingCiv].losses += 1;
-  });
-
-  // Sort by points (wins - losses) descending
-  const sortedByWins = Object.entries(civStats)
-    .map(([id, stats]) => ({ civ: civById(id) ?? { id, name: id }, ...stats }))
-    .sort((a, b) => (b.wins - b.losses) - (a.wins - a.losses) || b.wins - a.wins);
-
-  // Single shared maximum for both directions — wins and losses use the
-  // same scale, so the chart height stays fixed and only proportions change
-  const maxVal = Math.max(...sortedByWins.map((s) => Math.max(s.wins, s.losses)), 1);
+  const { matchHistory, player1Name, player2Name } = useRouletteStore();
+  const [scope, setScope] = useState<CivScope>('all');
 
   if (matchHistory.length === 0) {
     return (
@@ -47,6 +28,13 @@ export function CivStatsPanel() {
     );
   }
 
+  const sortedByWins =
+    scope === 'all'
+      ? computeCombinedCivStats(matchHistory)
+      : computePlayerCivStats(matchHistory, scope);
+
+  const maxVal = Math.max(...sortedByWins.map((s) => Math.max(s.wins, s.losses)), 1);
+
   return (
     <div className="w-full max-w-7xl mx-auto space-y-6 px-4 sm:px-6 py-8">
       {/* Header */}
@@ -55,8 +43,41 @@ export function CivStatsPanel() {
           ⚔️ Civilizácie
         </h2>
         <p className="text-[10px] text-gold-500/60 tracking-widest uppercase mt-1">
-          Výhry & prehry podľa civilizácie
+          Silné zbrane, kryptonit a bilancia podľa civilizácie
         </p>
+      </div>
+
+      {/* Per-player Weapons & Kryptonite */}
+      <PlayerCivHighlights
+        matches={matchHistory}
+        player1Name={player1Name}
+        player2Name={player2Name}
+      />
+
+      {/* Scope switch (Combined vs Player 1 vs Player 2) */}
+      <div className="flex justify-center">
+        <div className="inline-flex rounded-xl bg-casino-900/90 border border-gold-700/40 p-1 gap-1">
+          {(
+            [
+              { id: 'all', label: 'Spolu' },
+              { id: 'player1', label: player1Name },
+              { id: 'player2', label: player2Name },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setScope(tab.id)}
+              className={`px-4 py-1.5 rounded-lg text-xs font-cinzel font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                scope === tab.id
+                  ? 'bg-gradient-to-b from-gold-400 to-gold-600 text-casino-950 shadow-[0_0_12px_rgba(200,168,75,0.35)]'
+                  : 'text-gold-400/70 hover:text-gold-200'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Vertical column chart — wins up, losses down */}
@@ -66,6 +87,7 @@ export function CivStatsPanel() {
           <div className="px-4 sm:px-6 py-5">
             <div className="text-[10px] uppercase tracking-[0.2em] text-gold-500/60 mb-4">
               Výhry (zelené) ↑ / Prehry (červené) ↓ — zoradené podľa bodov
+              {scope !== 'all' && ` · iba ${scope === 'player1' ? player1Name : player2Name}`}
             </div>
 
             {/* Chart — full width, no scroll, zero line aligned */}
@@ -75,10 +97,7 @@ export function CivStatsPanel() {
                   const winH = (wins / maxVal) * BAR_AREA_H;
                   const lossH = (losses / maxVal) * BAR_AREA_H;
                   return (
-                    <div
-                      key={civ.id}
-                      className="flex flex-col items-center flex-1"
-                    >
+                    <div key={civ.id} className="flex flex-col items-center flex-1">
                       {/* Wins area — fixed height, bar grows from bottom */}
                       <div
                         className="w-full flex items-end justify-center relative"
@@ -157,35 +176,43 @@ export function CivStatsPanel() {
             </tr>
           </thead>
           <tbody>
-            {sortedByWins.map(({ civ, matches, wins, losses }) => {
-              const points = wins - losses;
-              const winRate = matches > 0 ? Math.round((wins / matches) * 100) : 0;
-              return (
-                <tr
-                  key={civ.id}
-                  className="border-b border-gold-700/20 hover:bg-casino-800/40 transition-colors"
+            {sortedByWins.map(({ civ, matches, wins, losses, winRate, points }) => (
+              <tr
+                key={civ.id}
+                className="border-b border-gold-700/20 hover:bg-casino-800/40 transition-colors"
+              >
+                <td className="py-2.5 px-3">
+                  <div className="flex items-center gap-2">
+                    <img
+                      src={`/flags/${civ.id}.png`}
+                      alt={civ.name}
+                      className="w-5 h-5 object-contain shrink-0"
+                      loading="lazy"
+                    />
+                    <span className="text-gold-100">{civ.name}</span>
+                  </div>
+                </td>
+                <td className="py-2.5 px-3 text-center font-cinzel font-bold text-gold-400">
+                  {matches}
+                </td>
+                <td className="py-2.5 px-3 text-center font-cinzel font-bold text-green-400">
+                  {wins}
+                </td>
+                <td className="py-2.5 px-3 text-center font-cinzel font-bold text-red-400">
+                  {losses}
+                </td>
+                <td className="py-2.5 px-3 text-center font-cinzel font-bold text-gold-300">
+                  {winRate}%
+                </td>
+                <td
+                  className={`py-2.5 px-3 text-center font-cinzel font-bold ${
+                    points > 0 ? 'text-green-400' : points < 0 ? 'text-red-400' : 'text-gold-400'
+                  }`}
                 >
-                  <td className="py-2.5 px-3">
-                    <div className="flex items-center gap-2">
-                      <img
-                        src={`/flags/${civ.id}.png`}
-                        alt={civ.name}
-                        className="w-5 h-5 object-contain shrink-0"
-                        loading="lazy"
-                      />
-                      <span className="text-gold-100">{civ.name}</span>
-                    </div>
-                  </td>
-                  <td className="py-2.5 px-3 text-center font-cinzel font-bold text-gold-400">{matches}</td>
-                  <td className="py-2.5 px-3 text-center font-cinzel font-bold text-green-400">{wins}</td>
-                  <td className="py-2.5 px-3 text-center font-cinzel font-bold text-red-400">{losses}</td>
-                  <td className="py-2.5 px-3 text-center font-cinzel font-bold text-gold-300">{winRate}%</td>
-                  <td className={`py-2.5 px-3 text-center font-cinzel font-bold ${points > 0 ? 'text-green-400' : points < 0 ? 'text-red-400' : 'text-gold-400'}`}>
-                    {points > 0 ? `+${points}` : points}
-                  </td>
-                </tr>
-              );
-            })}
+                  {points > 0 ? `+${points}` : points}
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
