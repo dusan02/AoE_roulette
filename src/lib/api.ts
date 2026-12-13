@@ -1,35 +1,15 @@
-// Frontend API client for auth + matches
-import type { MatchRecord } from '../types';
-
-const TOKEN_KEY = 'aoe4-roulette-token';
-
-export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
-}
-
-export function setToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token);
-}
-
-export function clearToken(): void {
-  localStorage.removeItem(TOKEN_KEY);
-}
+// Frontend API client for matches + sleep scores
+import type { MatchRecord, SleepScore } from '../types';
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = getToken();
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string>),
-  };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
+  const res = await fetch(path, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...options.headers },
+  });
 
-  const res = await fetch(path, { ...options, headers });
-
-  if (res.status === 401) {
-    clearToken();
-    throw new Error('Neautorizovaný prístup. Prihlás sa znova.');
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error(`API unavailable (expected JSON, got ${contentType || 'unknown'})`);
   }
 
   const data = await res.json().catch(() => ({}));
@@ -39,36 +19,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
-// ── Auth ──────────────────────────────────────────────
-
-export interface AuthResponse {
-  token: string;
-  user: { id: string; email: string };
-}
-
-export async function signup(email: string, password: string): Promise<AuthResponse> {
-  const data = await request<AuthResponse>('/api/auth/signup', {
-    method: 'POST',
-    body: JSON.stringify({ email, password }),
-  });
-  setToken(data.token);
-  return data;
-}
-
-export async function login(email: string, password: string): Promise<AuthResponse> {
-  const data = await request<AuthResponse>('/api/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email, password }),
-  });
-  setToken(data.token);
-  return data;
-}
-
 // ── Matches ───────────────────────────────────────────
 
 export async function fetchMatches(): Promise<MatchRecord[]> {
-  const data = await request<{ matches: MatchRecord[] }>('/api/matches');
-  return data.matches;
+  const data = await request<{ matches?: MatchRecord[] }>('/api/matches');
+  return data.matches ?? [];
 }
 
 export async function createMatch(match: MatchRecord): Promise<MatchRecord> {
@@ -91,4 +46,31 @@ export async function deleteMatch(id: string): Promise<void> {
   await request<{ ok: boolean }>(`/api/matches/${id}`, {
     method: 'DELETE',
   });
+}
+
+// ── Sleep Scores ──────────────────────────────────────
+
+export async function fetchSleepScores(): Promise<SleepScore[]> {
+  const data = await request<{ scores: SleepScore[] }>('/api/sleep-scores');
+  return data.scores;
+}
+
+export async function createSleepScore(score: SleepScore): Promise<SleepScore> {
+  const data = await request<{ score: SleepScore }>('/api/sleep-scores', {
+    method: 'POST',
+    body: JSON.stringify(score),
+  });
+  return data.score;
+}
+
+export async function updateSleepScore(id: string, score: number): Promise<SleepScore> {
+  const data = await request<{ score: SleepScore }>(`/api/sleep-scores/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify({ score }),
+  });
+  return data.score;
+}
+
+export async function deleteSleepScore(id: string): Promise<void> {
+  await request<{ ok: boolean }>(`/api/sleep-scores/${id}`, { method: 'DELETE' });
 }

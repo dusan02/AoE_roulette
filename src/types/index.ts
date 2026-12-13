@@ -4,6 +4,7 @@
 
 export type MapType = 'land' | 'hybrid' | 'water';
 export type CivType = 'full' | 'variant';
+export type CivTier = 'strong' | 'weak';
 export type DlcName =
   | 'base'
   | 'The Sultans Ascend'
@@ -60,10 +61,10 @@ export interface MatchRecord {
 }
 
 export interface AppSettings {
-  /** Civilization IDs enabled for Player 1 */
-  player1EnabledCivIds: string[];
-  /** Civilization IDs enabled for Player 2 */
-  player2EnabledCivIds: string[];
+  /** Civilization IDs marked as strong (all others are weak) */
+  strongCivIds: string[];
+  /** Active civilization tier for roulette spinning */
+  civTier: CivTier;
   /** Map IDs enabled for the roulette */
   enabledMapIds: string[];
   /** Whether duplicate civilizations are allowed */
@@ -73,3 +74,24 @@ export interface AppSettings {
 }
 
 export type SpinPhase = 'idle' | 'spinning' | 'stopping' | 'done';
+
+// ============================================================
+// Sleep Score – weekly competition types
+// ============================================================
+
+/** The two players in the sleep-score competition */
+export type SleepPlayer = 'dusan' | 'michal';
+
+/** A single saved sleep score for one player on one day of a specific week */
+export interface SleepScore {
+  /** Composite id: `${weekStartDate}_${player}_${dayOfWeek}` */
+  id: string;
+  /** ISO date string for the Monday that starts the week, e.g. "2026-09-07" */
+  weekStartDate: string;
+  /** 0 = Monday … 6 = Sunday */
+  dayOfWeek: number;
+  /** Which player this score belongs to */
+  player: SleepPlayer;
+  /** Sleep score 0–100 (integer) */
+  score: number;
+}

@@ -90,16 +90,16 @@ export function PlayerReel({
         isSpinning={isSpinning}
         spinDuration={spinDuration}
         onStop={handleStop}
-        className="w-full h-[160px]"
+        className="w-full h-[130px] sm:h-[160px]"
         renderItem={(label, stopped) => {
           const color = stopped && resultColor ? resultColor.hex : undefined;
           const civ = civPool.find((c) => c.name === label);
           return (
-            <div className="flex flex-col items-center justify-center px-2 gap-4">
-              <div className="flex items-center justify-center h-16 w-full">
+            <div className="flex flex-col items-center justify-center px-2 gap-2 sm:gap-4">
+              <div className="flex items-center justify-center h-12 sm:h-16 w-full">
                 <span
                   className={`text-center font-cinzel font-bold transition-all duration-300 leading-tight
-                    ${stopped ? 'text-xl mb-1' : 'text-lg text-gray-400 blur-[0.5px]'}`}
+                    ${stopped ? 'text-lg sm:text-xl mb-0.5 sm:mb-1' : 'text-base sm:text-lg text-gray-400 blur-[0.5px]'}`}
                   style={color ? { color, textShadow: `0 0 20px ${color}60` } : undefined}
                 >
                   {label}
@@ -111,8 +111,8 @@ export function PlayerReel({
                   alt={label}
                   className={`object-contain transition-all duration-300 ${
                     stopped
-                      ? 'w-16 h-16 opacity-100 drop-shadow-[0_0_8px_rgba(200,168,75,0.4)]'
-                      : 'w-12 h-12 opacity-30 blur-[1px]'
+                      ? 'w-12 h-12 sm:w-16 sm:h-16 opacity-100 drop-shadow-[0_0_8px_rgba(200,168,75,0.4)]'
+                      : 'w-10 h-10 sm:w-12 sm:h-12 opacity-30 blur-[1px]'
                   }`}
                   onError={(e) => {
                     (e.target as HTMLImageElement).style.display = 'none';

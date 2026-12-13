@@ -1,15 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { pool } from '../_db.js';
-import { getUserFromAuthHeader } from '../_auth.js';
 import type { MatchRecord } from '../../src/types/index.js';
 
 // GET  /api/matches  → list all matches (newest first)
 // POST /api/matches  → create a match
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const user = getUserFromAuthHeader(req.headers.authorization);
-  if (!user) {
-    return res.status(401).json({ error: 'Neautorizovaný prístup.' });
-  }
 
   if (req.method === 'GET') {
     try {
@@ -57,7 +52,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           match.player2CivId,
           match.player2ColorId ?? '',
           match.winner,
-          user.userId,
+          null,
         ]
       );
       return res.status(201).json({ match });

@@ -1,15 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { pool } from '../_db.js';
-import { getUserFromAuthHeader } from '../_auth.js';
 import type { MatchRecord } from '../../src/types/index.js';
 
 // PUT    /api/matches/:id  → update a match
 // DELETE /api/matches/:id  → delete a match
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const user = getUserFromAuthHeader(req.headers.authorization);
-  if (!user) {
-    return res.status(401).json({ error: 'Neautorizovaný prístup.' });
-  }
 
   const { id } = req.query as { id: string };
   if (!id) {

@@ -3,8 +3,10 @@
 // Editable match history with player win counts
 // ============================================================
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouletteStore } from '../store/useRouletteStore';
+import { WinHistoryChart } from './WinHistoryChart';
+import { MapStatsChart } from './MapStatsChart';
 import CIVS from '../data/civilizations';
 import MAPS from '../data/maps';
 import type { MatchRecord } from '../types';
@@ -28,6 +30,40 @@ function formatDateForInput(iso: string): string {
   const hours = String(d.getHours()).padStart(2, '0');
   const mins = String(d.getMinutes()).padStart(2, '0');
   return `${year}-${month}-${day}T${hours}:${mins}`;
+}
+
+const SK_MONTHS = [
+  'Január',
+  'Február',
+  'Marec',
+  'Apríl',
+  'Máj',
+  'Jún',
+  'Júl',
+  'August',
+  'September',
+  'Október',
+  'November',
+  'December',
+];
+
+function getMonthKey(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'unknown';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function formatMonthLabel(monthKey: string): string {
+  if (monthKey === 'unknown') return 'Neznámy dátum';
+  const [yearStr, monthStr] = monthKey.split('-');
+  const monthIdx = Number(monthStr) - 1;
+  return `${SK_MONTHS[monthIdx] ?? monthStr} ${yearStr}`;
+}
+
+function formatMatchCount(n: number): string {
+  if (n === 1) return '1 zápas';
+  if (n >= 2 && n <= 4) return `${n} zápasy`;
+  return `${n} zápasov`;
 }
 
 const SORTED_CIVS = [...CIVS].sort((a, b) => a.name.localeCompare(b.name));
@@ -65,6 +101,8 @@ export function StatsPanel() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<MatchRecord | null>(null);
   const [isAdding, setIsAdding] = useState(false);
+  const [currentMonthKey] = useState(() => getMonthKey(new Date().toISOString()));
+  const [expandedMonths, setExpandedMonths] = useState<Record<string, boolean>>({});
 
   // Import state
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -120,21 +158,42 @@ export function StatsPanel() {
   const p2Wins = matchHistory.filter((m) => m.winner === 'player2').length;
   const total = matchHistory.length;
 
-  // Combined civilization stats: matches, wins, losses
-  const civStats: Record<string, { matches: number; wins: number; losses: number }> = {};
-  matchHistory.forEach((m) => {
-    const winningCiv = m.winner === 'player1' ? m.player1CivId : m.player2CivId;
-    const losingCiv = m.winner === 'player1' ? m.player2CivId : m.player1CivId;
-    [m.player1CivId, m.player2CivId].forEach((id) => {
-      civStats[id] = civStats[id] ?? { matches: 0, wins: 0, losses: 0 };
-      civStats[id].matches += 1;
-    });
-    civStats[winningCiv].wins += 1;
-    civStats[losingCiv].losses += 1;
-  });
-  const sortedCivStats = Object.entries(civStats)
-    .map(([id, stats]) => ({ civ: civById(id) ?? { id, name: id }, ...stats }))
-    .sort((a, b) => (b.wins - b.losses) - (a.wins - a.losses) || b.wins - a.wins);
+  // Group match history by month (YYYY-MM), newest month first
+  const monthGroups = useMemo(() => {
+    const map = new Map<string, MatchRecord[]>();
+    for (const m of matchHistory) {
+      const key = getMonthKey(m.date);
+      const list = map.get(key);
+      if (list) list.push(m);
+      else map.set(key, [m]);
+    }
+    return Array.from(map.entries())
+      .sort(([a], [b]) => {
+        if (a === 'unknown') return 1;
+        if (b === 'unknown') return -1;
+        return b.localeCompare(a);
+      })
+      .map(([key, matches]) => ({
+        key,
+        label: formatMonthLabel(key),
+        matches,
+        p1Wins: matches.filter((m) => m.winner === 'player1').length,
+        p2Wins: matches.filter((m) => m.winner === 'player2').length,
+      }));
+  }, [matchHistory]);
+
+  const defaultOpenMonthKey = monthGroups.some((g) => g.key === currentMonthKey)
+    ? currentMonthKey
+    : monthGroups[0]?.key ?? null;
+
+  const isMonthExpanded = (key: string) =>
+    expandedMonths[key] ?? key === defaultOpenMonthKey;
+
+  const toggleMonth = (key: string) =>
+    setExpandedMonths((prev) => ({
+      ...prev,
+      [key]: !(prev[key] ?? key === defaultOpenMonthKey),
+    }));
 
   const startAdd = () => {
     setIsAdding(true);
@@ -354,40 +413,22 @@ export function StatsPanel() {
         </div>
       )}
 
-      {/* Civilization stats table (matches / wins / losses) */}
-      {sortedCivStats.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-gold-700/30 bg-casino-900/40">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-gold-500/70 text-[10px] uppercase tracking-wider border-b border-gold-700/30 bg-casino-800/60">
-                <th className="text-left py-3 px-3">Civilizácia</th>
-                <th className="text-center py-3 px-3">Zápasov</th>
-                <th className="text-center py-3 px-3">Výhry</th>
-                <th className="text-center py-3 px-3">Prehry</th>
-                <th className="text-center py-3 px-3">Body</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sortedCivStats.map(({ civ, matches, wins, losses }) => {
-                const points = wins - losses;
-                return (
-                  <tr
-                    key={civ.id}
-                    className="border-b border-gold-700/20 hover:bg-casino-800/40 transition-colors"
-                  >
-                    <td className="py-2.5 px-3 text-gold-100">{civ.name}</td>
-                    <td className="py-2.5 px-3 text-center font-cinzel font-bold text-gold-400">{matches}</td>
-                    <td className="py-2.5 px-3 text-center font-cinzel font-bold text-gold-400">{wins}</td>
-                    <td className="py-2.5 px-3 text-center font-cinzel font-bold text-red-400">{losses}</td>
-                    <td className={`py-2.5 px-3 text-center font-cinzel font-bold ${points > 0 ? 'text-green-400' : points < 0 ? 'text-red-400' : 'text-gold-400'}`}>
-                      {points > 0 ? `+${points}` : points}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+      {/* Win history chart — cumulative wins over time */}
+      {total > 0 && (
+        <WinHistoryChart
+          matches={matchHistory}
+          player1Name={player1Name}
+          player2Name={player2Name}
+        />
+      )}
+
+      {/* Map stats — how many times each map was played */}
+      {total > 0 && (
+        <MapStatsChart
+          matches={matchHistory}
+          player1Name={player1Name}
+          player2Name={player2Name}
+        />
       )}
 
       {/* Match history table */}
@@ -451,43 +492,111 @@ export function StatsPanel() {
             Zatiaľ žiadne zaznamenané zápasy. Zahraj si, zaznamenaj výsledok alebo pridaj zápas ručne.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-gold-700/30 bg-casino-900/40">
-            <table className="w-full text-sm min-w-[700px]">
-              <thead>
-                <tr className="text-gold-500/70 text-[10px] uppercase tracking-wider border-b border-gold-700/30 bg-casino-800/60">
-                  <th className="text-left py-3 px-3 whitespace-nowrap">Dátum</th>
-                  <th className="text-left py-3 px-3 whitespace-nowrap">Mapa</th>
-                  <th className="text-left py-3 px-3 whitespace-nowrap">{player1Name}</th>
-                  <th className="text-left py-3 px-3 whitespace-nowrap">{player2Name}</th>
-                  <th className="text-center py-3 px-3 whitespace-nowrap">Víťaz</th>
-                  <th className="py-3 px-3"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {isAdding && draft && renderEditRow(draft, true)}
-                {matchHistory.map((match) =>
-                  editingId === match.id ? renderEditRow(match, false) : renderViewRow(match)
-                )}
-              </tbody>
-              {matchHistory.length > 0 && (
-                <tfoot>
-                  <tr className="border-t-2 border-gold-400/50 bg-casino-800/80">
-                    <td colSpan={4} className="py-3.5 px-3 font-cinzel font-black text-gold-100 text-sm uppercase tracking-wider">
-                      Víťazstvá spolu
-                    </td>
-                    <td className="py-3.5 px-3 text-center" colSpan={2}>
-                      <span className="text-xl font-cinzel font-black text-blue-400">
-                        {p1Wins}
+          <div className="space-y-3">
+            {/* New / pending match editor always visible on top */}
+            {isAdding && draft && (
+              <div className="overflow-x-auto rounded-xl border border-gold-500/40 bg-casino-900/60">
+                <table className="w-full text-sm min-w-[700px]">
+                  <thead>
+                    <tr className="text-gold-500/70 text-[10px] uppercase tracking-wider border-b border-gold-700/30 bg-casino-800/60">
+                      <th className="text-left py-3 px-3 whitespace-nowrap">Dátum</th>
+                      <th className="text-left py-3 px-3 whitespace-nowrap">Mapa</th>
+                      <th className="text-left py-3 px-3 whitespace-nowrap">{player1Name}</th>
+                      <th className="text-left py-3 px-3 whitespace-nowrap">{player2Name}</th>
+                      <th className="text-center py-3 px-3 whitespace-nowrap">Víťaz</th>
+                      <th className="py-3 px-3"></th>
+                    </tr>
+                  </thead>
+                  <tbody>{renderEditRow(draft, true)}</tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Monthly collapsible bars (current month expanded by default) */}
+            {monthGroups.map((group) => {
+              const open = isMonthExpanded(group.key);
+              return (
+                <div
+                  key={group.key}
+                  className="overflow-hidden rounded-xl border border-gold-700/30 bg-casino-900/40"
+                >
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => toggleMonth(group.key)}
+                    className="w-full flex items-center justify-between gap-4 px-4 py-3 bg-casino-800/70 hover:bg-casino-800/95 transition-colors cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <svg
+                        className={`w-4 h-4 text-gold-400 flex-shrink-0 transition-transform duration-200 ${
+                          open ? 'rotate-180' : ''
+                        }`}
+                        viewBox="0 0 20 20"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <path
+                          fillRule="evenodd"
+                          d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+                          clipRule="evenodd"
+                        />
+                      </svg>
+                      <span className="font-cinzel font-bold text-sm text-gold-300 tracking-wide">
+                        {group.label}
                       </span>
-                      <span className="text-gold-400/70 mx-2 text-lg font-cinzel font-bold">:</span>
-                      <span className="text-xl font-cinzel font-black text-red-400">
-                        {p2Wins}
+                      <span className="text-[11px] text-gold-500/70 whitespace-nowrap">
+                        ({formatMatchCount(group.matches.length)})
                       </span>
-                    </td>
-                  </tr>
-                </tfoot>
-              )}
-            </table>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-sm font-cinzel font-black flex-shrink-0">
+                      <span className="text-blue-400">{group.p1Wins}</span>
+                      <span className="text-gold-400/60">:</span>
+                      <span className="text-red-400">{group.p2Wins}</span>
+                    </div>
+                  </button>
+
+                  {open && (
+                    <div className="overflow-x-auto border-t border-gold-700/30">
+                      <table className="w-full text-sm min-w-[700px]">
+                        <thead>
+                          <tr className="text-gold-500/70 text-[10px] uppercase tracking-wider border-b border-gold-700/30 bg-casino-800/40">
+                            <th className="text-left py-2.5 px-3 whitespace-nowrap">Dátum</th>
+                            <th className="text-left py-2.5 px-3 whitespace-nowrap">Mapa</th>
+                            <th className="text-left py-2.5 px-3 whitespace-nowrap">{player1Name}</th>
+                            <th className="text-left py-2.5 px-3 whitespace-nowrap">{player2Name}</th>
+                            <th className="text-center py-2.5 px-3 whitespace-nowrap">Víťaz</th>
+                            <th className="py-2.5 px-3"></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {group.matches.map((match) =>
+                            editingId === match.id ? renderEditRow(match, false) : renderViewRow(match)
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Overall total footer */}
+            {matchHistory.length > 0 && (
+              <div className="flex items-center justify-between px-4 py-3.5 rounded-xl border border-gold-400/40 bg-casino-800/80">
+                <span className="font-cinzel font-black text-gold-100 text-sm uppercase tracking-wider">
+                  Víťazstvá spolu
+                </span>
+                <div>
+                  <span className="text-xl font-cinzel font-black text-blue-400">
+                    {p1Wins}
+                  </span>
+                  <span className="text-gold-400/70 mx-2 text-lg font-cinzel font-bold">:</span>
+                  <span className="text-xl font-cinzel font-black text-red-400">
+                    {p2Wins}
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

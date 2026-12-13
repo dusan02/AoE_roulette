@@ -14,7 +14,6 @@ const CIVS: Civilization[] = [
   { id: 'french', name: 'French', dlc: 'base', type: 'full' },
   { id: 'holy-roman-empire', name: 'Holy Roman Empire', dlc: 'base', type: 'full' },
   { id: 'mongols', name: 'Mongols', dlc: 'base', type: 'full' },
-  { id: 'rus', name: 'Rus', dlc: 'base', type: 'full' },
   // Free Anniversary Update additions
   { id: 'malians', name: 'Malians', dlc: 'base', type: 'full' },
   { id: 'ottomans', name: 'Ottomans', dlc: 'base', type: 'full' },

@@ -3,7 +3,18 @@
 // Pure functions for random selection logic
 // ============================================================
 
-import type { Civilization, GameMap, PlayerColor, RouletteResult } from '../types';
+import type { Civilization, CivTier, GameMap, PlayerColor, RouletteResult } from '../types';
+
+/** Filter civilizations into strong (checked) or weak (unchecked) pool */
+export function getCivPool(
+  allCivs: Civilization[],
+  strongCivIds: string[],
+  tier: CivTier
+): Civilization[] {
+  return allCivs.filter((c) =>
+    tier === 'strong' ? strongCivIds.includes(c.id) : !strongCivIds.includes(c.id)
+  );
+}
 
 /** Pick a random element from an array */
 export function pickRandom<T>(arr: T[]): T {
@@ -26,6 +37,7 @@ export interface SpinOptions {
   player2Civs: Civilization[];
   allColors: PlayerColor[];
   allowDuplicateCivs: boolean;
+  civTier?: CivTier;
 }
 
 /**
@@ -34,11 +46,12 @@ export interface SpinOptions {
  * Optionally enforces unique civilizations.
  */
 export function generateResult(options: SpinOptions): RouletteResult {
-  const { enabledMaps, player1Civs, player2Civs, allColors, allowDuplicateCivs } = options;
+  const { enabledMaps, player1Civs, player2Civs, allColors, allowDuplicateCivs, civTier = 'strong' } = options;
+  const tierLabel = civTier === 'strong' ? 'silné' : 'slabé';
 
   if (enabledMaps.length === 0) throw new Error('No maps enabled');
-  if (player1Civs.length === 0) throw new Error('No civilizations enabled for Player 1');
-  if (player2Civs.length === 0) throw new Error('No civilizations enabled for Player 2');
+  if (player1Civs.length === 0) throw new Error(`Žiadne ${tierLabel} národy pre hráča 1`);
+  if (player2Civs.length === 0) throw new Error(`Žiadne ${tierLabel} národy pre hráča 2`);
 
   const map = pickRandom(enabledMaps);
 

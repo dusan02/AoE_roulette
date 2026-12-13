@@ -103,6 +103,12 @@ export function useReelAnimation({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSpinning]);
 
+  useEffect(() => {
+    if (!isSpinning) {
+      setDisplayIndex(Math.max(0, targetIndex));
+    }
+  }, [isSpinning, targetIndex]);
+
   return { displayIndex, stopped, tickKey };
 }
 

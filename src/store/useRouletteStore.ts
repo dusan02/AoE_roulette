@@ -8,8 +8,8 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import CIVS from '../data/civilizations';
 import MAPS from '../data/maps';
 import PLAYER_COLORS from '../data/colors';
-import { generateResult } from '../utils/roulette';
-import type { AppSettings, MatchRecord, RouletteResult, SpinPhase } from '../types';
+import { generateResult, getCivPool } from '../utils/roulette';
+import type { AppSettings, CivTier, MatchRecord, RouletteResult, SpinPhase } from '../types';
 import {
   fetchMatches,
   createMatch as apiCreateMatch,
@@ -17,8 +17,26 @@ import {
   deleteMatch as apiDeleteMatch,
 } from '../lib/api';
 
-// Default settings: all base-game civs enabled for both players, all maps enabled
-const defaultEnabledCivIds = CIVS.filter((c) => c.dlc === 'base').map((c) => c.id);
+// Default strong civilizations (all others are weak)
+const defaultStrongCivIds = [
+  'abbasid-dynasty',
+  'chinese',
+  'english',
+  'french',
+  'holy-roman-empire',
+  'byzantines',
+  'japanese',
+  'ayyubids',
+  'zhu-xis-legacy',
+  'house-of-lancaster',
+  'knights-templar',
+  'golden-horde',
+  'sengoku-daimyo',
+  'tughlaq-dynasty',
+  'jin-dynasty',
+  'scots',
+  'vikings',
+];
 const defaultEnabledMapIds = MAPS.map((m) => m.id);
 
 interface RouletteState extends AppSettings {
@@ -62,11 +80,11 @@ interface RouletteState extends AppSettings {
   setPlayer2Name: (name: string) => void;
 
   // Settings actions
-  togglePlayer1Civ: (civId: string) => void;
-  togglePlayer2Civ: (civId: string) => void;
+  setCivTier: (tier: CivTier) => void;
+  setCivStrong: (civId: string, isStrong: boolean) => void;
+  toggleStrongCiv: (civId: string) => void;
+  setAllStrongCivs: (allStrong: boolean) => void;
   toggleMap: (mapId: string) => void;
-  setAllPlayer1Civs: (enabled: boolean) => void;
-  setAllPlayer2Civs: (enabled: boolean) => void;
   setAllMaps: (enabled: boolean) => void;
   toggleAllowDuplicateCivs: () => void;
   toggleMuted: () => void;
@@ -78,8 +96,8 @@ export const useRouletteStore = create<RouletteState>()(
       // ── Initial Settings ──────────────────────────────────
       player1Name: 'Dušan',
       player2Name: 'Michal',
-      player1EnabledCivIds: defaultEnabledCivIds,
-      player2EnabledCivIds: defaultEnabledCivIds,
+      strongCivIds: defaultStrongCivIds,
+      civTier: 'strong',
       enabledMapIds: defaultEnabledMapIds,
       allowDuplicateCivs: false,
       muted: false,
@@ -197,17 +215,17 @@ export const useRouletteStore = create<RouletteState>()(
         const state = get();
         if (state.spinPhase === 'spinning' || state.spinPhase === 'stopping') return;
 
-        const player1Civs = CIVS.filter((c) => state.player1EnabledCivIds.includes(c.id));
-        const player2Civs = CIVS.filter((c) => state.player2EnabledCivIds.includes(c.id));
+        const civPool = getCivPool(CIVS, state.strongCivIds, state.civTier);
         const enabledMaps = MAPS.filter((m) => state.enabledMapIds.includes(m.id));
 
         try {
           const result = generateResult({
             enabledMaps,
-            player1Civs,
-            player2Civs,
+            player1Civs: civPool,
+            player2Civs: civPool,
             allColors: PLAYER_COLORS,
             allowDuplicateCivs: state.allowDuplicateCivs,
+            civTier: state.civTier,
           });
           set({ result, spinPhase: 'spinning', spinError: null });
         } catch (err) {
@@ -223,19 +241,28 @@ export const useRouletteStore = create<RouletteState>()(
       setPlayer2Name: (name) => set({ player2Name: name || 'Michal' }),
 
       // ── Settings Toggles ──────────────────────────────────
-      togglePlayer1Civ: (civId) =>
+      setCivTier: (tier) => set({ civTier: tier, spinError: null }),
+
+      setCivStrong: (civId, isStrong) =>
         set((state) => ({
-          player1EnabledCivIds: state.player1EnabledCivIds.includes(civId)
-            ? state.player1EnabledCivIds.filter((id) => id !== civId)
-            : [...state.player1EnabledCivIds, civId],
+          strongCivIds: isStrong
+            ? state.strongCivIds.includes(civId)
+              ? state.strongCivIds
+              : [...state.strongCivIds, civId]
+            : state.strongCivIds.filter((id) => id !== civId),
+          spinError: null,
         })),
 
-      togglePlayer2Civ: (civId) =>
+      toggleStrongCiv: (civId) =>
         set((state) => ({
-          player2EnabledCivIds: state.player2EnabledCivIds.includes(civId)
-            ? state.player2EnabledCivIds.filter((id) => id !== civId)
-            : [...state.player2EnabledCivIds, civId],
+          strongCivIds: state.strongCivIds.includes(civId)
+            ? state.strongCivIds.filter((id) => id !== civId)
+            : [...state.strongCivIds, civId],
+          spinError: null,
         })),
+
+      setAllStrongCivs: (allStrong) =>
+        set({ strongCivIds: allStrong ? CIVS.map((c) => c.id) : [], spinError: null }),
 
       toggleMap: (mapId) =>
         set((state) => ({
@@ -243,12 +270,6 @@ export const useRouletteStore = create<RouletteState>()(
             ? state.enabledMapIds.filter((id) => id !== mapId)
             : [...state.enabledMapIds, mapId],
         })),
-
-      setAllPlayer1Civs: (enabled) =>
-        set({ player1EnabledCivIds: enabled ? CIVS.map((c) => c.id) : [] }),
-
-      setAllPlayer2Civs: (enabled) =>
-        set({ player2EnabledCivIds: enabled ? CIVS.map((c) => c.id) : [] }),
 
       setAllMaps: (enabled) =>
         set({ enabledMapIds: enabled ? MAPS.map((m) => m.id) : [] }),
@@ -261,13 +282,13 @@ export const useRouletteStore = create<RouletteState>()(
     {
       name: 'aoe4-roulette-settings',
       storage: createJSONStorage(() => localStorage),
-      version: 3,
+      version: 5,
       // Only persist settings and names — matchHistory is now API-synced
       partialize: (state) => ({
         player1Name: state.player1Name,
         player2Name: state.player2Name,
-        player1EnabledCivIds: state.player1EnabledCivIds,
-        player2EnabledCivIds: state.player2EnabledCivIds,
+        strongCivIds: state.strongCivIds,
+        civTier: state.civTier,
         enabledMapIds: state.enabledMapIds,
         allowDuplicateCivs: state.allowDuplicateCivs,
         muted: state.muted,
@@ -282,6 +303,16 @@ export const useRouletteStore = create<RouletteState>()(
         // v2 -> v3: matchHistory moved to API — remove from localStorage
         if (version < 3) {
           delete s.matchHistory;
+        }
+        // v3 -> v5: unified strongCivIds list
+        if (version < 5) {
+          s.strongCivIds = Array.isArray(s.strongCivIds)
+            ? s.strongCivIds
+            : Array.isArray(s.player1EnabledCivIds) && version >= 4
+              ? s.player1EnabledCivIds
+              : defaultStrongCivIds;
+          delete s.player1EnabledCivIds;
+          delete s.player2EnabledCivIds;
         }
         return s;
       },

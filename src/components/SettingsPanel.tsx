@@ -9,25 +9,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useRouletteStore } from '../store/useRouletteStore';
 import CIVS from '../data/civilizations';
 import MAPS from '../data/maps';
-import type { DlcName } from '../types';
-
-const DLC_ORDER: DlcName[] = [
-  'base',
-  'The Sultans Ascend',
-  'Knights of Cross and Rose',
-  'Dynasties of the East',
-  "Yue Fei's Legacy",
-  'Raiders of the North',
-];
-
-const DLC_LABELS: Record<DlcName, string> = {
-  base: '⚔ Base Game',
-  'The Sultans Ascend': '🌙 The Sultans Ascend',
-  'Knights of Cross and Rose': '✝ Knights of Cross and Rose',
-  'Dynasties of the East': '🐉 Dynasties of the East',
-  "Yue Fei's Legacy": "🏹 Yue Fei's Legacy",
-  'Raiders of the North': '🪓 Raiders of the North',
-};
+import type { CivTier } from '../types';
 
 export function SettingsPanel() {
   const [open, setOpen] = useState(false);
@@ -35,10 +17,10 @@ export function SettingsPanel() {
 
   const {
     player1Name, player2Name, setPlayer1Name, setPlayer2Name,
-    player1EnabledCivIds, player2EnabledCivIds, enabledMapIds,
+    strongCivIds, enabledMapIds,
     allowDuplicateCivs,
-    togglePlayer1Civ, togglePlayer2Civ, toggleMap,
-    setAllPlayer1Civs, setAllPlayer2Civs, setAllMaps,
+    setCivStrong, setAllStrongCivs, toggleMap,
+    setAllMaps,
     toggleAllowDuplicateCivs,
   } = useRouletteStore();
 
@@ -61,10 +43,10 @@ export function SettingsPanel() {
 
           {/* Panel */}
           <motion.aside
-            className="fixed right-0 top-0 bottom-0 w-full max-w-md
+            className={`fixed right-0 top-0 bottom-0 w-full ${activeTab === 'civs' ? 'max-w-2xl' : 'max-w-md'}
               bg-casino-950 border-l border-gold-700/40
               shadow-[-20px_0_60px_rgba(0,0,0,0.8)]
-              flex flex-col"
+              flex flex-col transition-[max-width] duration-200`}
             style={{ zIndex: 1001 }}
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
@@ -112,12 +94,9 @@ export function SettingsPanel() {
                   player2Name={player2Name}
                   onSetPlayer1Name={setPlayer1Name}
                   onSetPlayer2Name={setPlayer2Name}
-                  p1Enabled={player1EnabledCivIds}
-                  p2Enabled={player2EnabledCivIds}
-                  onToggleP1={togglePlayer1Civ}
-                  onToggleP2={togglePlayer2Civ}
-                  onSetAllP1={setAllPlayer1Civs}
-                  onSetAllP2={setAllPlayer2Civs}
+                  strongCivIds={strongCivIds}
+                  onSetCivStrong={setCivStrong}
+                  onSetAllStrong={setAllStrongCivs}
                 />
               )}
               {activeTab === 'maps' && (
@@ -174,23 +153,54 @@ interface CivsTabProps {
   player2Name: string;
   onSetPlayer1Name: (name: string) => void;
   onSetPlayer2Name: (name: string) => void;
-  p1Enabled: string[];
-  p2Enabled: string[];
-  onToggleP1: (id: string) => void;
-  onToggleP2: (id: string) => void;
-  onSetAllP1: (enabled: boolean) => void;
-  onSetAllP2: (enabled: boolean) => void;
+  strongCivIds: string[];
+  onSetCivStrong: (civId: string, isStrong: boolean) => void;
+  onSetAllStrong: (allStrong: boolean) => void;
 }
 
 function CivsTab({
   player1Name, player2Name, onSetPlayer1Name, onSetPlayer2Name,
-  p1Enabled, p2Enabled, onToggleP1, onToggleP2, onSetAllP1, onSetAllP2,
+  strongCivIds, onSetCivStrong, onSetAllStrong,
 }: CivsTabProps) {
+  const [draggedCivId, setDraggedCivId] = useState<string | null>(null);
+  const [dragOverCol, setDragOverCol] = useState<CivTier | null>(null);
+
+  const strongCivs = CIVS.filter((c) => strongCivIds.includes(c.id));
+  const weakCivs = CIVS.filter((c) => !strongCivIds.includes(c.id));
+
+  const handleDragStart = (e: React.DragEvent, civId: string) => {
+    setDraggedCivId(civId);
+    e.dataTransfer.setData('text/plain', civId);
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handleDragOver = (e: React.DragEvent, col: CivTier) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverCol !== col) setDragOverCol(col);
+  };
+
+  const handleDrop = (e: React.DragEvent, targetCol: CivTier) => {
+    e.preventDefault();
+    const civId = e.dataTransfer.getData('text/plain') || draggedCivId;
+    if (civId) {
+      onSetCivStrong(civId, targetCol === 'strong');
+    }
+    setDraggedCivId(null);
+    setDragOverCol(null);
+  };
+
+  const handleDragEnd = () => {
+    setDraggedCivId(null);
+    setDragOverCol(null);
+  };
+
   return (
-    <div className="p-4 space-y-6">
-      {/* Player 1 */}
-      <section>
-        <div className="flex items-center justify-between mb-3">
+    <div className="p-4 space-y-4">
+      {/* Player Names */}
+      <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-casino-900/60 border border-white/5">
+        <div>
+          <div className="text-[10px] text-blue-400/70 uppercase tracking-wider mb-1">Hráč 1</div>
           <PlayerNameInput
             value={player1Name}
             onChange={onSetPlayer1Name}
@@ -198,20 +208,9 @@ function CivsTab({
             placeholder="Dušan"
             id="player1-name-input"
           />
-          <div className="flex gap-2 ml-3 flex-shrink-0">
-            <button onClick={() => onSetAllP1(true)} className="text-[10px] text-gold-500 hover:text-gold-300 font-semibold uppercase">All</button>
-            <span className="text-gray-600">|</span>
-            <button onClick={() => onSetAllP1(false)} className="text-[10px] text-gray-500 hover:text-gray-300 font-semibold uppercase">None</button>
-          </div>
         </div>
-        <CivList civIds={p1Enabled} onToggle={onToggleP1} />
-      </section>
-
-      <div className="h-px bg-gold-700/20" />
-
-      {/* Player 2 */}
-      <section>
-        <div className="flex items-center justify-between mb-3">
+        <div>
+          <div className="text-[10px] text-red-400/70 uppercase tracking-wider mb-1">Hráč 2</div>
           <PlayerNameInput
             value={player2Name}
             onChange={onSetPlayer2Name}
@@ -219,14 +218,147 @@ function CivsTab({
             placeholder="Michal"
             id="player2-name-input"
           />
-          <div className="flex gap-2 ml-3 flex-shrink-0">
-            <button onClick={() => onSetAllP2(true)} className="text-[10px] text-gold-500 hover:text-gold-300 font-semibold uppercase">All</button>
-            <span className="text-gray-600">|</span>
-            <button onClick={() => onSetAllP2(false)} className="text-[10px] text-gray-500 hover:text-gray-300 font-semibold uppercase">None</button>
-          </div>
         </div>
-        <CivList civIds={p2Enabled} onToggle={onToggleP2} />
-      </section>
+      </div>
+
+      {/* Hint + Quick Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-casino-900/70 border border-gold-700/30 text-[11px]">
+        <span className="text-gray-300">
+          Chyť a pusť národ myšou medzi stĺpcami (alebo použi šípku)
+        </span>
+        <div className="flex gap-2 flex-shrink-0">
+          <button onClick={() => onSetAllStrong(true)} className="text-[10px] text-gold-400 hover:text-gold-300 font-semibold uppercase">Všetky silné</button>
+          <span className="text-gray-600">|</span>
+          <button onClick={() => onSetAllStrong(false)} className="text-[10px] text-gray-400 hover:text-gray-200 font-semibold uppercase">Všetky slabé</button>
+        </div>
+      </div>
+
+      {/* 2-Column Drag & Drop Table */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+        {/* Left Column: Strong Civs */}
+        <CivDropColumn
+          title="⚔️ Silné národy"
+          count={strongCivs.length}
+          tier="strong"
+          civs={strongCivs}
+          isDragOver={dragOverCol === 'strong'}
+          draggedCivId={draggedCivId}
+          onDragOver={(e) => handleDragOver(e, 'strong')}
+          onDragLeave={() => setDragOverCol((c) => (c === 'strong' ? null : c))}
+          onDrop={(e) => handleDrop(e, 'strong')}
+          onDragStart={handleDragStart}
+          onDragEnd={handleDragEnd}
+          onMove={(civId) => onSetCivStrong(civId, false)}
+        />
+
+        {/* Right Column: Weak Civs */}
+        <CivDropColumn
+          title="🛡️ Slabé národy"
+          count={weakCivs.length}
+          tier="weak"
+          civs={weakCivs}
+          isDragOver={dragOverCol === 'weak'}
+          draggedCivId={draggedCivId}
+          onDragOver={(e) => handleDragOver(e, 'weak')}
+          onDragLeave={() => setDragOverCol((c) => (c === 'weak' ? null : c))}
+          onDrop={(e) => handleDrop(e, 'weak')}
+          onDragStart={handleDragStart}
+          onDragEnd={handleDragEnd}
+          onMove={(civId) => onSetCivStrong(civId, true)}
+        />
+      </div>
+    </div>
+  );
+}
+
+interface CivDropColumnProps {
+  title: string;
+  count: number;
+  tier: CivTier;
+  civs: typeof CIVS;
+  isDragOver: boolean;
+  draggedCivId: string | null;
+  onDragOver: (e: React.DragEvent) => void;
+  onDragLeave: () => void;
+  onDrop: (e: React.DragEvent) => void;
+  onDragStart: (e: React.DragEvent, civId: string) => void;
+  onDragEnd: () => void;
+  onMove: (civId: string) => void;
+}
+
+function CivDropColumn({
+  title, count, tier, civs, isDragOver, draggedCivId,
+  onDragOver, onDragLeave, onDrop, onDragStart, onDragEnd, onMove,
+}: CivDropColumnProps) {
+  const isStrong = tier === 'strong';
+  return (
+    <div
+      data-testid={`civ-column-${tier}`}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      className={`rounded-xl border p-2.5 min-h-[180px] sm:min-h-[320px] transition-colors ${
+        isDragOver
+          ? isStrong
+            ? 'border-gold-400 bg-gold-500/10 border-dashed'
+            : 'border-slate-400 bg-slate-500/10 border-dashed'
+          : isStrong
+            ? 'border-gold-700/40 bg-casino-900/50'
+            : 'border-slate-700/40 bg-casino-900/40'
+      }`}
+    >
+      <div className="flex items-center justify-between px-1.5 pb-2 mb-2 border-b border-white/10">
+        <span className={`text-xs font-cinzel font-bold uppercase tracking-wider ${
+          isStrong ? 'text-gold-300' : 'text-slate-300'
+        }`}>
+          {title}
+        </span>
+        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+          isStrong ? 'bg-gold-500/20 text-gold-300' : 'bg-slate-700/60 text-slate-300'
+        }`}>
+          {count}
+        </span>
+      </div>
+
+      {civs.length === 0 ? (
+        <div className="text-center text-xs text-gray-500 py-10 px-2">
+          Presuň sem národ myšou
+        </div>
+      ) : (
+        <div className="space-y-1">
+          {civs.map((civ) => {
+            const isDragging = draggedCivId === civ.id;
+            return (
+              <div
+                key={civ.id}
+                draggable
+                onDragStart={(e) => onDragStart(e, civ.id)}
+                onDragEnd={onDragEnd}
+                className={`group flex items-center gap-2 px-2.5 py-2 rounded-lg border cursor-grab active:cursor-grabbing select-none transition-all ${
+                  isDragging
+                    ? 'opacity-40 scale-95 border-gold-400/60 bg-casino-800'
+                    : isStrong
+                      ? 'border-gold-700/20 bg-casino-950/70 hover:border-gold-500/50 hover:bg-casino-800/80'
+                      : 'border-white/5 bg-casino-950/60 hover:border-slate-500/50 hover:bg-casino-800/70'
+                }`}
+              >
+                <span className="text-gray-600 text-xs flex-shrink-0" title="Chyť a presuň">⋮⋮</span>
+                <span className="text-xs font-medium text-white leading-tight truncate flex-1">
+                  {civ.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onMove(civ.id)}
+                  title={isStrong ? 'Presunúť do slabých' : 'Presunúť do silných'}
+                  className="text-sm sm:text-xs text-gray-400 hover:text-gold-300 min-w-[32px] min-h-[32px] sm:min-w-0 sm:min-h-0 flex items-center justify-center px-1.5 py-1 rounded bg-white/5 sm:bg-transparent opacity-100 sm:opacity-70 sm:group-hover:opacity-100 transition-opacity flex-shrink-0"
+                >
+                  {isStrong ? '→' : '←'}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -252,52 +384,6 @@ function PlayerNameInput({ value, onChange, accentClass, placeholder, id }: Play
         outline-none transition-colors w-full max-w-[160px]
         ${accentClass}`}
     />
-  );
-}
-
-function CivList({ civIds, onToggle }: { civIds: string[]; onToggle: (id: string) => void }) {
-  return (
-    <div className="space-y-4">
-      {DLC_ORDER.map((dlc) => {
-        const civs = CIVS.filter((c) => c.dlc === dlc);
-        if (civs.length === 0) return null;
-        return (
-          <div key={dlc}>
-            <div className="text-[10px] font-semibold tracking-widest uppercase text-gold-600/80 mb-2">
-              {DLC_LABELS[dlc]}
-            </div>
-            <div className="space-y-0.5">
-              {civs.map((civ) => {
-                const checked = civIds.includes(civ.id);
-                return (
-                  <label
-                    key={civ.id}
-                    className="flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer
-                      hover:bg-white/5 transition-colors select-none"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => onToggle(civ.id)}
-                      className="w-4 h-4 cursor-pointer flex-shrink-0"
-                    />
-                    <span className={`text-sm transition-colors leading-tight
-                      ${checked ? 'text-white' : 'text-gray-500'}`}>
-                      {civ.name}
-                    </span>
-                    {civ.type === 'variant' && (
-                      <span className="ml-auto text-[9px] text-purple-400/70 font-semibold uppercase tracking-wider flex-shrink-0">
-                        Variant
-                      </span>
-                    )}
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })}
-    </div>
   );
 }
 
