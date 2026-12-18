@@ -74,3 +74,27 @@ export async function updateSleepScore(id: string, score: number): Promise<Sleep
 export async function deleteSleepScore(id: string): Promise<void> {
   await request<{ ok: boolean }>(`/api/sleep-scores/${id}`, { method: 'DELETE' });
 }
+
+// ── Shared Settings ───────────────────────────────────
+
+export interface RemoteSettings {
+  player1Name?: string;
+  player2Name?: string;
+  strongCivIds?: string[];
+  civTier?: 'strong' | 'weak';
+  enabledMapIds?: string[];
+  allowDuplicateCivs?: boolean;
+}
+
+export async function fetchSettings(): Promise<RemoteSettings | null> {
+  const data = await request<{ settings?: RemoteSettings | null }>('/api/settings');
+  return data.settings ?? null;
+}
+
+export async function saveSettings(settings: RemoteSettings): Promise<RemoteSettings> {
+  const data = await request<{ settings: RemoteSettings }>('/api/settings', {
+    method: 'PUT',
+    body: JSON.stringify(settings),
+  });
+  return data.settings;
+}

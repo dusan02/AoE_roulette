@@ -19,9 +19,10 @@ export function SettingsPanel() {
     player1Name, player2Name, setPlayer1Name, setPlayer2Name,
     strongCivIds, enabledMapIds,
     allowDuplicateCivs,
-    setCivStrong, setAllStrongCivs, toggleMap,
+    setCivStrong, setAllStrongCivs, resetDefaultStrongCivs, toggleMap,
     setAllMaps,
     toggleAllowDuplicateCivs,
+    settingsSyncStatus,
   } = useRouletteStore();
 
   // The modal is portalled directly to document.body to escape any parent
@@ -57,7 +58,15 @@ export function SettingsPanel() {
             <div className="flex items-center justify-between p-5 border-b border-gold-700/30 flex-shrink-0">
               <div>
                 <h2 className="font-cinzel font-bold text-gold-300 text-lg tracking-wide">Settings</h2>
-                <p className="text-xs text-gray-500 mt-0.5">Saved automatically</p>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  {settingsSyncStatus === 'saving'
+                    ? 'Ukladám na server...'
+                    : settingsSyncStatus === 'saved'
+                      ? 'Uložené na serveri ✓'
+                      : settingsSyncStatus === 'error'
+                        ? 'Uložené iba lokálne (chyba servera)'
+                        : 'Automaticky synchronizované'}
+                </p>
               </div>
               <button
                 onClick={() => setOpen(false)}
@@ -97,6 +106,7 @@ export function SettingsPanel() {
                   strongCivIds={strongCivIds}
                   onSetCivStrong={setCivStrong}
                   onSetAllStrong={setAllStrongCivs}
+                  onResetDefaultStrong={resetDefaultStrongCivs}
                 />
               )}
               {activeTab === 'maps' && (
@@ -156,11 +166,12 @@ interface CivsTabProps {
   strongCivIds: string[];
   onSetCivStrong: (civId: string, isStrong: boolean) => void;
   onSetAllStrong: (allStrong: boolean) => void;
+  onResetDefaultStrong: () => void;
 }
 
 function CivsTab({
   player1Name, player2Name, onSetPlayer1Name, onSetPlayer2Name,
-  strongCivIds, onSetCivStrong, onSetAllStrong,
+  strongCivIds, onSetCivStrong, onSetAllStrong, onResetDefaultStrong,
 }: CivsTabProps) {
   const [draggedCivId, setDraggedCivId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<CivTier | null>(null);
@@ -227,6 +238,8 @@ function CivsTab({
           Chyť a pusť národ myšou medzi stĺpcami (alebo použi šípku)
         </span>
         <div className="flex gap-2 flex-shrink-0">
+          <button onClick={onResetDefaultStrong} className="text-[10px] text-emerald-400 hover:text-emerald-300 font-semibold uppercase">Predvolené (17/7)</button>
+          <span className="text-gray-600">|</span>
           <button onClick={() => onSetAllStrong(true)} className="text-[10px] text-gold-400 hover:text-gold-300 font-semibold uppercase">Všetky silné</button>
           <span className="text-gray-600">|</span>
           <button onClick={() => onSetAllStrong(false)} className="text-[10px] text-gray-400 hover:text-gray-200 font-semibold uppercase">Všetky slabé</button>

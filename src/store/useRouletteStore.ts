@@ -15,6 +15,8 @@ import {
   createMatch as apiCreateMatch,
   updateMatch as apiUpdateMatch,
   deleteMatch as apiDeleteMatch,
+  fetchSettings,
+  saveSettings,
 } from '../lib/api';
 
 // Default strong civilizations (all others are weak)
@@ -74,6 +76,8 @@ interface RouletteState extends AppSettings {
 
   // API sync actions
   loadMatches: () => Promise<void>;
+  loadSettings: () => Promise<void>;
+  settingsSyncStatus: 'idle' | 'saving' | 'saved' | 'error';
 
   // Player name actions
   setPlayer1Name: (name: string) => void;
@@ -84,10 +88,37 @@ interface RouletteState extends AppSettings {
   setCivStrong: (civId: string, isStrong: boolean) => void;
   toggleStrongCiv: (civId: string) => void;
   setAllStrongCivs: (allStrong: boolean) => void;
+  resetDefaultStrongCivs: () => void;
   toggleMap: (mapId: string) => void;
   setAllMaps: (enabled: boolean) => void;
   toggleAllowDuplicateCivs: () => void;
   toggleMuted: () => void;
+}
+
+let settingsSaveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleSettingsSync(
+  get: () => RouletteState,
+  set: (partial: Partial<RouletteState>) => void
+) {
+  set({ settingsSyncStatus: 'saving' });
+  if (settingsSaveTimer) clearTimeout(settingsSaveTimer);
+  settingsSaveTimer = setTimeout(() => {
+    const s = get();
+    saveSettings({
+      player1Name: s.player1Name,
+      player2Name: s.player2Name,
+      strongCivIds: s.strongCivIds,
+      civTier: s.civTier,
+      enabledMapIds: s.enabledMapIds,
+      allowDuplicateCivs: s.allowDuplicateCivs,
+    })
+      .then(() => set({ settingsSyncStatus: 'saved' }))
+      .catch((err) => {
+        console.error('[saveSettings] API sync failed:', err);
+        set({ settingsSyncStatus: 'error' });
+      });
+  }, 250);
 }
 
 export const useRouletteStore = create<RouletteState>()(
@@ -101,6 +132,7 @@ export const useRouletteStore = create<RouletteState>()(
       enabledMapIds: defaultEnabledMapIds,
       allowDuplicateCivs: false,
       muted: false,
+      settingsSyncStatus: 'idle',
 
       // ── Initial UI State ──────────────────────────────────
       result: null,
@@ -123,6 +155,33 @@ export const useRouletteStore = create<RouletteState>()(
             matchesLoading: false,
             syncError: err instanceof Error ? err.message : 'Nepodarilo sa načítať zápasy.',
           });
+        }
+      },
+
+      loadSettings: async () => {
+        try {
+          const remote = await fetchSettings();
+          if (!remote) return;
+          const validCivIds = new Set(CIVS.map((c) => c.id));
+          const validMapIds = new Set(MAPS.map((m) => m.id));
+          set((s) => ({
+            player1Name: remote.player1Name || s.player1Name,
+            player2Name: remote.player2Name || s.player2Name,
+            strongCivIds: Array.isArray(remote.strongCivIds)
+              ? remote.strongCivIds.filter((id) => validCivIds.has(id))
+              : s.strongCivIds,
+            civTier: remote.civTier === 'strong' || remote.civTier === 'weak' ? remote.civTier : s.civTier,
+            enabledMapIds: Array.isArray(remote.enabledMapIds)
+              ? remote.enabledMapIds.filter((id) => validMapIds.has(id))
+              : s.enabledMapIds,
+            allowDuplicateCivs:
+              typeof remote.allowDuplicateCivs === 'boolean'
+                ? remote.allowDuplicateCivs
+                : s.allowDuplicateCivs,
+            settingsSyncStatus: 'saved',
+          }));
+        } catch (err) {
+          console.warn('[loadSettings] Falling back to localStorage:', err);
         }
       },
 
@@ -237,13 +296,22 @@ export const useRouletteStore = create<RouletteState>()(
       clearError: () => set({ spinError: null }),
 
       // ── Player Name Actions ───────────────────────────────
-      setPlayer1Name: (name) => set({ player1Name: name || 'Dušan' }),
-      setPlayer2Name: (name) => set({ player2Name: name || 'Michal' }),
+      setPlayer1Name: (name) => {
+        set({ player1Name: name || 'Dušan' });
+        scheduleSettingsSync(get, set);
+      },
+      setPlayer2Name: (name) => {
+        set({ player2Name: name || 'Michal' });
+        scheduleSettingsSync(get, set);
+      },
 
       // ── Settings Toggles ──────────────────────────────────
-      setCivTier: (tier) => set({ civTier: tier, spinError: null }),
+      setCivTier: (tier) => {
+        set({ civTier: tier, spinError: null });
+        scheduleSettingsSync(get, set);
+      },
 
-      setCivStrong: (civId, isStrong) =>
+      setCivStrong: (civId, isStrong) => {
         set((state) => ({
           strongCivIds: isStrong
             ? state.strongCivIds.includes(civId)
@@ -251,31 +319,48 @@ export const useRouletteStore = create<RouletteState>()(
               : [...state.strongCivIds, civId]
             : state.strongCivIds.filter((id) => id !== civId),
           spinError: null,
-        })),
+        }));
+        scheduleSettingsSync(get, set);
+      },
 
-      toggleStrongCiv: (civId) =>
+      toggleStrongCiv: (civId) => {
         set((state) => ({
           strongCivIds: state.strongCivIds.includes(civId)
             ? state.strongCivIds.filter((id) => id !== civId)
             : [...state.strongCivIds, civId],
           spinError: null,
-        })),
+        }));
+        scheduleSettingsSync(get, set);
+      },
 
-      setAllStrongCivs: (allStrong) =>
-        set({ strongCivIds: allStrong ? CIVS.map((c) => c.id) : [], spinError: null }),
+      setAllStrongCivs: (allStrong) => {
+        set({ strongCivIds: allStrong ? CIVS.map((c) => c.id) : [], spinError: null });
+        scheduleSettingsSync(get, set);
+      },
 
-      toggleMap: (mapId) =>
+      resetDefaultStrongCivs: () => {
+        set({ strongCivIds: defaultStrongCivIds, spinError: null });
+        scheduleSettingsSync(get, set);
+      },
+
+      toggleMap: (mapId) => {
         set((state) => ({
           enabledMapIds: state.enabledMapIds.includes(mapId)
             ? state.enabledMapIds.filter((id) => id !== mapId)
             : [...state.enabledMapIds, mapId],
-        })),
+        }));
+        scheduleSettingsSync(get, set);
+      },
 
-      setAllMaps: (enabled) =>
-        set({ enabledMapIds: enabled ? MAPS.map((m) => m.id) : [] }),
+      setAllMaps: (enabled) => {
+        set({ enabledMapIds: enabled ? MAPS.map((m) => m.id) : [] });
+        scheduleSettingsSync(get, set);
+      },
 
-      toggleAllowDuplicateCivs: () =>
-        set((state) => ({ allowDuplicateCivs: !state.allowDuplicateCivs })),
+      toggleAllowDuplicateCivs: () => {
+        set((state) => ({ allowDuplicateCivs: !state.allowDuplicateCivs }));
+        scheduleSettingsSync(get, set);
+      },
 
       toggleMuted: () => set((state) => ({ muted: !state.muted })),
     }),

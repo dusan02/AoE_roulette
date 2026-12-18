@@ -59,3 +59,13 @@ CREATE TABLE IF NOT EXISTS sleep_scores (
 
 -- Index for listing scores by week
 CREATE INDEX IF NOT EXISTS idx_sleep_scores_week ON sleep_scores (week_start_date, day_of_week, player);
+
+
+-- ============================================================
+-- Shared App Settings (strong/weak civs, maps, player names)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS app_settings (
+  id         TEXT PRIMARY KEY DEFAULT 'default',
+  settings   JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

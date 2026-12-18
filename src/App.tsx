@@ -8,11 +8,13 @@ import { useRouletteStore } from './store/useRouletteStore';
 
 export default function App() {
   const loadMatches = useRouletteStore((s) => s.loadMatches);
+  const loadSettings = useRouletteStore((s) => s.loadSettings);
 
-  // Load matches from API on mount
+  // Load shared matches & settings from API on mount
   useEffect(() => {
     loadMatches();
-  }, [loadMatches]);
+    loadSettings();
+  }, [loadMatches, loadSettings]);
 
   return <MainPage />;
 }
