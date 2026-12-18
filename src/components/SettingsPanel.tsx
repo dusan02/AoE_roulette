@@ -19,7 +19,7 @@ export function SettingsPanel() {
     player1Name, player2Name, setPlayer1Name, setPlayer2Name,
     strongCivIds, enabledMapIds,
     allowDuplicateCivs,
-    setCivStrong, setAllStrongCivs, resetDefaultStrongCivs, toggleMap,
+    setCivStrong, resetDefaultStrongCivs, toggleMap,
     setAllMaps,
     toggleAllowDuplicateCivs,
     settingsSyncStatus,
@@ -105,7 +105,6 @@ export function SettingsPanel() {
                   onSetPlayer2Name={setPlayer2Name}
                   strongCivIds={strongCivIds}
                   onSetCivStrong={setCivStrong}
-                  onSetAllStrong={setAllStrongCivs}
                   onResetDefaultStrong={resetDefaultStrongCivs}
                 />
               )}
@@ -165,13 +164,12 @@ interface CivsTabProps {
   onSetPlayer2Name: (name: string) => void;
   strongCivIds: string[];
   onSetCivStrong: (civId: string, isStrong: boolean) => void;
-  onSetAllStrong: (allStrong: boolean) => void;
   onResetDefaultStrong: () => void;
 }
 
 function CivsTab({
   player1Name, player2Name, onSetPlayer1Name, onSetPlayer2Name,
-  strongCivIds, onSetCivStrong, onSetAllStrong, onResetDefaultStrong,
+  strongCivIds, onSetCivStrong, onResetDefaultStrong,
 }: CivsTabProps) {
   const [draggedCivId, setDraggedCivId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<CivTier | null>(null);
@@ -238,11 +236,7 @@ function CivsTab({
           Chyť a pusť národ myšou medzi stĺpcami (alebo použi šípku)
         </span>
         <div className="flex gap-2 flex-shrink-0">
-          <button onClick={onResetDefaultStrong} className="text-[10px] text-emerald-400 hover:text-emerald-300 font-semibold uppercase">Predvolené (17/7)</button>
-          <span className="text-gray-600">|</span>
-          <button onClick={() => onSetAllStrong(true)} className="text-[10px] text-gold-400 hover:text-gold-300 font-semibold uppercase">Všetky silné</button>
-          <span className="text-gray-600">|</span>
-          <button onClick={() => onSetAllStrong(false)} className="text-[10px] text-gray-400 hover:text-gray-200 font-semibold uppercase">Všetky slabé</button>
+          <button onClick={onResetDefaultStrong} className="text-[10px] text-gold-400 hover:text-gold-300 font-semibold uppercase">Predvolené</button>
         </div>
       </div>
 
